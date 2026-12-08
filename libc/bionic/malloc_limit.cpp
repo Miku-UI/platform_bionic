@@ -47,6 +47,8 @@
 __BEGIN_DECLS
 static void* LimitCalloc(size_t n_elements, size_t elem_size);
 static void LimitFree(void* mem);
+static void LimitFreeSized(void* mem, size_t size);
+static void LimitFreeAlignedSized(void* mem, size_t align, size_t size);
 static void* LimitMalloc(size_t bytes);
 static void* LimitMemalign(size_t alignment, size_t bytes);
 static int LimitPosixMemalign(void** memptr, size_t alignment, size_t size);
@@ -71,6 +73,8 @@ __END_DECLS
 static constexpr MallocDispatch __limit_dispatch __attribute__((unused)) = {
     LimitCalloc,
     LimitFree,
+    LimitFreeSized,
+    LimitFreeAlignedSized,
     LimitMallinfo,
     LimitMalloc,
     LimitUsableSize,
@@ -134,6 +138,14 @@ void LimitFree(void* mem) {
     return dispatch_table->free(mem);
   }
   return Malloc(free)(mem);
+}
+
+void LimitFreeSized(void* mem, size_t) {
+  return LimitFree(mem);
+}
+
+void LimitFreeAlignedSized(void* mem, size_t, size_t) {
+  return LimitFree(mem);
 }
 
 void* LimitMalloc(size_t bytes) {
@@ -201,8 +213,7 @@ static void* LimitRealloc(void* old_mem, size_t bytes) {
   if (bytes > old_usable_size && !CheckLimit(bytes - old_usable_size)) {
     warning_log("malloc_limit: realloc(%p, %zu) exceeds limit %" PRId64, old_mem, bytes,
                 gAllocLimit);
-    // Free the old pointer.
-    LimitFree(old_mem);
+    // Do not free the old pointer, it's still valid.
     return nullptr;
   }
 
